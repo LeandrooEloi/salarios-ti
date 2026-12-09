@@ -1,61 +1,82 @@
 # 💰 Quanto valem suas skills?
 
-Modelo de classificação que estima a **faixa de salário mensal (R$)** de um perfil de tecnologia no Brasil,
-a partir das habilidades, da experiência e do perfil profissional. Dados: *Stack Overflow Developer Survey* 2023, 2024 e 2025.
+Modelo de classificação que estima a **faixa de salário mensal (R$)** de um perfil de tecnologia no Brasil
+a partir das habilidades, da experiência e do perfil profissional.
+
+**App no ar:** https://quanto-valem-suas-skills.onrender.com
+
+Trabalho final de Ciência de Dados · Caio Diogenes, Leandro Eloi e Luis Firmino · dezembro de 2026
+
+## O projeto
+
+| Item do Canvas | Resumo |
+|---|---|
+| **Problema** | Classificação multiclasse: prever em qual de **3 faixas** de salário mensal o perfil está: até R\$ 10 mil · R\$ 10 a 20 mil · acima de R\$ 20 mil |
+| **Dados** | *Stack Overflow Developer Survey* 2023, 2024 e 2025 (licença ODbL), filtrada para o Brasil: **2.428 profissionais** depois da limpeza |
+| **Solução** | Pipeline do scikit-learn comparando 6 algoritmos vistos em aula (Regressão Logística, KNN, SVM, Árvore de Decisão, Random Forest e MLP) e um app Streamlit que consome o melhor modelo |
+| **Indicadores** | Utilidade (mostra o que estudar), engajamento (a turma testa pelo QR code) e transparência (mostra a chance de cada faixa e as limitações) |
+
+**Entrada do modelo:** anos de experiência, escolaridade, área, modelo de trabalho, 44 habilidades
+(linguagens, bancos de dados, nuvem e frameworks) e, opcionalmente, idade, anos programando, se trabalha
+para empresa de fora, vínculo (CLT ou PJ), porte da empresa e se lidera equipe.
+
+## Resultado
+
+Modelo escolhido: **Random Forest**, avaliado em 20% dos dados que ele nunca viu.
+
+| Métrica | Modelo | Chute (sempre a faixa mais comum) |
+|---|---|---|
+| Acerto da faixa exata | **57%** | 38% |
+| F1-macro | **0,57** | 0,18 |
+| Erros graves (pular uma faixa inteira) | **7%** | 27% |
+
+O acerto subiu de cerca de 44% na primeira versão para 59% na validação cruzada. O que ajudou foi juntar a
+edição de 2023, criar variáveis de perfil e usar 3 faixas equilibradas. Trocar de algoritmo (Gradient
+Boosting, CatBoost, stacking) não ajudou. A tabela completa está na seção 6.1 do notebook.
+
+**Limitações:** o salário é informado pela própria pessoa, e quem responde à pesquisa tende a ganhar acima
+da média nacional, principalmente no início de carreira. O modelo só vale para tecnologia e mostra
+correlação, não causa.
 
 ## Arquivos
 
 | Arquivo | O que é |
 |---|---|
-| `modelo_salario_ti_brasil.ipynb` | Notebook (Colab) com o pipeline completo: dados → limpeza → EDA → 7 modelos → avaliação → modelo salvo |
-| `modelo_salario.joblib` | Modelo treinado (gerado pelo notebook) |
+| `modelo_salario_ti_brasil.ipynb` | Notebook (Colab) com o pipeline completo: dados → limpeza → EDA → modelos → avaliação → modelo salvo |
+| `modelo_salario.joblib` | Modelo treinado e metadados usados pelo app (gerado pelo notebook) |
 | `app.py` | App Streamlit que consome o modelo |
+| `.streamlit/config.toml` | Tema do app |
 | `requirements.txt` | Bibliotecas do app |
+| `render.yaml` | Configuração da hospedagem no Render |
 | `gerar_qrcode.py` | Gera o QR code com o link do app |
 
-## 1. Rodar o notebook no Colab
+## Rodar o notebook no Colab
 
 1. Acesse [colab.research.google.com](https://colab.research.google.com) → **Arquivo → Fazer upload de notebook** → escolha `modelo_salario_ti_brasil.ipynb`.
-2. **Ambiente de execução → Executar tudo.** O notebook baixa os dados sozinho (~300 MB, leva 1–2 min).
+2. **Ambiente de execução → Executar tudo.** O notebook baixa os dados sozinho (~450 MB, leva alguns minutos).
 3. No final, ele baixa o `modelo_salario.joblib` para o seu computador.
-4. Para entregar: **Compartilhar → Qualquer pessoa com o link → Leitor** e copie o link.
 
-## 2. Testar o app no computador
+## Rodar o app no computador
 
 ```bash
 pip install -r requirements.txt
 streamlit run app.py
 ```
 
-## 3. Publicar o app (grátis) e gerar o QR code
+## Publicação no Render
 
-1. Crie um repositório **público** no GitHub e envie: `app.py`, `requirements.txt`, `modelo_salario.joblib` e a pasta `.streamlit`
-   (pode enviar pelo próprio site do GitHub, em *Add file → Upload files*).
-2. Acesse [share.streamlit.io](https://share.streamlit.io), entre com o GitHub e clique em **Create app**.
-3. Escolha o repositório, branch `main`, arquivo `app.py` → **Deploy**. Em ~2 minutos sai um link do tipo
-   `https://quanto-valem-suas-skills.streamlit.app` (dá para escolher o nome em *App URL*).
-4. Gere o QR code:
-   ```bash
-   pip install "qrcode[pil]"
-   python gerar_qrcode.py https://SEU-APP.streamlit.app
-   ```
-   Coloque o `qrcode_app.png` no slide.
+O app é publicado no [Render](https://render.com) pelo `render.yaml` (**New → Blueprint** → escolha o repositório → **Apply**).
+Cada envio para a branch `main` gera uma nova versão automaticamente.
 
-### Alternativa: publicar no Render
+> ⚠️ No plano grátis, o app **dorme após 15 min sem acesso** e leva até 1 minuto para acordar.
+> Abra o link um pouco antes de mostrar o QR code.
 
-1. Envie para o GitHub os mesmos arquivos **mais o `render.yaml`**.
-2. Em [render.com](https://render.com), entre com o GitHub → **New → Blueprint** → escolha o repositório → **Apply**.
-   O Render lê o `render.yaml` e configura tudo sozinho.
-   - Se preferir manual (**New → Web Service**): *Build Command* `pip install -r requirements.txt` e
-     *Start Command* `streamlit run app.py --server.port $PORT --server.address 0.0.0.0 --server.headless true`,
-     plano **Free**, e a variável de ambiente `PYTHON_VERSION` = `3.12.7`.
-3. O link sai no formato `https://quanto-valem-suas-skills.onrender.com`. Gere o QR code com ele.
+Para gerar o QR code:
 
-> ⚠️ No plano grátis do Render, o app **dorme após 15 min sem acesso** e leva ~1 min para acordar.
-> Abra o link logo antes de mostrar o QR code, senão a turma vai ver uma tela carregando.
-
-> **Dica para o dia:** abra o app uns 10 minutos antes da apresentação. Apps gratuitos "dormem" quando
-> ninguém usa e levam ~30 s para acordar.
+```bash
+pip install "qrcode[pil]"
+python gerar_qrcode.py https://quanto-valem-suas-skills.onrender.com
+```
 
 > **Se retreinar o modelo:** o app exige `scikit-learn==1.6.1`, a mesma versão do notebook. A primeira célula
 > do notebook já instala essa versão. Não troque uma sem trocar a outra.
