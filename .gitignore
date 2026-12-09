@@ -6,3 +6,7 @@ qrcode_app.png
 
 # arquivos temporários do Office
 ~$*
+
+# material da apresentação (só local)
+roteiro*.md
+apresentacao.pptx
