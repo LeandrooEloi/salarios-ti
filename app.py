@@ -174,8 +174,8 @@ html(f"""
   <div class="stats">
     <div class="stat"><b>{n_txt}</b><span>profissionais no Brasil</span></div>
     <div class="stat"><b>{len(COLS['skills'])}</b><span>habilidades analisadas</span></div>
-    <div class="stat"><b>{MET['acuracia_tolerancia']:.0%}</b><span>de acerto (±1 faixa)</span></div>
-    <div class="stat"><b>{MET['modelo']}</b><span>melhor de 7 modelos</span></div>
+    <div class="stat"><b>{MET['acuracia']:.0%}</b><span>acerto da faixa exata (chute: {MET['acuracia_baseline']:.0%})</span></div>
+    <div class="stat"><b>{MET['modelo']}</b><span>melhor de 6 algoritmos</span></div>
   </div>
 </div>
 """)
@@ -208,8 +208,13 @@ with esq:
 # ============================================================
 # Resultado
 # ============================================================
-areas = areas or ["Back-end"]
-modelo_trabalho = modelo_trabalho or "Híbrido"
+avisos = []
+if not areas:
+    areas = ["Back-end"]
+    avisos.append("Nenhuma área marcada: usando **Back-end** como padrão.")
+if not modelo_trabalho:
+    modelo_trabalho = "Híbrido"
+    avisos.append("Nenhum modelo de trabalho marcado: usando **Híbrido** como padrão.")
 
 probs_area = prever([montar(experiencia, escolaridade, a, modelo_trabalho, marcadas) for a in areas])
 probs = probs_area.mean(axis=0)
@@ -221,6 +226,8 @@ with dir_:
     with st.container(key="card_resultado"):
         html('<div id="resultado"></div><div class="secao"><div class="num">3</div><div class="tit">Seu resultado</div>'
              f'<div class="sub">{len(marcadas)} habilidade(s) · {len(areas)} área(s)</div></div>')
+        for aviso in avisos:
+            st.caption(f"⚠️ {aviso}")
 
         html(f"""
 <div class="kpis">
@@ -293,19 +300,22 @@ with st.expander("Como o modelo funciona"):
 <div class="sobre">
   <div class="kpi"><div class="rot">Acerto da faixa exata</div><div class="val">{MET['acuracia']:.0%}</div>
     <div class="det">chute: {MET['acuracia_baseline']:.0%}</div></div>
-  <div class="kpi"><div class="rot">Acerto ±1 faixa</div><div class="val">{MET['acuracia_tolerancia']:.0%}</div>
-    <div class="det">erra no máximo por uma</div></div>
-  <div class="kpi"><div class="rot">F1-macro</div><div class="val">{MET['f1_macro']:.2f}</div>
-    <div class="det">no conjunto de teste</div></div>
+  <div class="kpi"><div class="rot">F1-macro</div><div class="val">{str(round(MET['f1_macro'], 2)).replace('.', ',')}</div>
+    <div class="det">chute: {str(round(MET['f1_baseline'], 2)).replace('.', ',')}</div></div>
+  <div class="kpi"><div class="rot">Algoritmos testados</div><div class="val">6</div>
+    <div class="det">+ baseline, validação cruzada</div></div>
   <div class="kpi"><div class="rot">Base de dados</div><div class="val">{n_txt}</div>
     <div class="det">profissionais · {anos_txt}</div></div>
 </div>
 """)
     st.markdown(f"""
 - **Dados:** profissionais de tecnologia do **Brasil** na *Stack Overflow Developer Survey* ({anos_txt}).
-  Salário convertido para R\\$ mensal (cotação de R\\$ {cotacao_txt}).
-- **Modelo:** {MET['modelo']}, escolhido entre 7 algoritmos (Regressão Logística, KNN, SVM, Árvore de Decisão,
-  Random Forest, MLP e um baseline) por validação cruzada.
+  Quem respondeu em reais teve o valor anual dividido por 12; quem respondeu em outra moeda foi convertido
+  com cotação de R\\$ {cotacao_txt}. Valores mensais digitados no campo anual foram corrigidos.
+- **Modelo:** {MET['modelo']}, escolhido por validação cruzada entre 6 algoritmos (Regressão Logística, KNN,
+  SVM, Árvore de Decisão, Random Forest e MLP) e comparado a um baseline que sempre chuta a faixa mais comum.
+- **Desempenho:** acerta a faixa exata em {MET['acuracia']:.0%} dos casos de teste, contra {MET['acuracia_baseline']:.0%}
+  do baseline. Com 4 faixas, errar por uma é comum: use o resultado como tendência, não como valor exato.
 - **Mais de uma área:** o resultado é a média das previsões de cada área escolhida.
 - **Limitações:** quem responde à pesquisa tende a ser dev experiente e muitos trabalham remoto para fora,
   então os valores ficam **acima da média nacional**. Vale só para tecnologia. Correlação não é causa.

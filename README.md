@@ -30,7 +30,7 @@ streamlit run app.py
 
 ## 3. Publicar o app (grátis) e gerar o QR code
 
-1. Crie um repositório **público** no GitHub e envie: `app.py`, `requirements.txt` e `modelo_salario.joblib`
+1. Crie um repositório **público** no GitHub e envie: `app.py`, `requirements.txt`, `modelo_salario.joblib` e a pasta `.streamlit`
    (pode enviar pelo próprio site do GitHub, em *Add file → Upload files*).
 2. Acesse [share.streamlit.io](https://share.streamlit.io), entre com o GitHub e clique em **Create app**.
 3. Escolha o repositório, branch `main`, arquivo `app.py` → **Deploy**. Em ~2 minutos sai um link do tipo
