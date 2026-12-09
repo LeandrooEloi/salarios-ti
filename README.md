@@ -75,7 +75,7 @@ Para gerar o QR code:
 
 ```bash
 pip install "qrcode[pil]"
-python gerar_qrcode.py https://quanto-valem-suas-skills.onrender.com
+python gerar_qrcode.py   # usa o link do Render; para outro link, passe-o como argumento
 ```
 
 > **Se retreinar o modelo:** o app exige `scikit-learn==1.6.1`, a mesma versão do notebook. A primeira célula
