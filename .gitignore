@@ -3,3 +3,6 @@ __pycache__/
 so_*.csv
 qrcode_app.png
 .venv/
+
+# arquivos temporários do Office
+~$*

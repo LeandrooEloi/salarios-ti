@@ -19,13 +19,14 @@ def carregar():
 pacote = carregar()
 modelo = pacote["modelo"]
 FAIXAS = pacote["faixas"]
-MEDIANAS = np.array(pacote["mediana_por_faixa"])
+GRADE = np.array(pacote["grade_salario"], dtype=float)
+CDF_FAIXA = np.array(pacote["cdf_por_faixa"])  # distribuição acumulada do salário em cada faixa
 COLS = pacote["colunas"]
 SKILLS = pacote["skills_por_grupo"]
 OPC = pacote["opcoes"]
 MET = pacote["metricas"]
 
-AZUIS = ["#84b9f3", "#519ced", "#257de0", "#1757ac"]  # uma cor por faixa (claro → escuro)
+AZUIS = ["#84b9f3", "#257de0", "#1757ac"]  # uma cor por faixa (claro → escuro)
 ICONES = {"Linguagens": "⌨️", "Bancos de dados": "🗄️", "Nuvem e plataformas": "☁️", "Frameworks web": "🧩"}
 NOMES = {"Bash/Shell (all shells)": "Bash/Shell", "Dynamodb": "DynamoDB", "Amazon Web Services (AWS)": "AWS",
          "Microsoft SQL Server": "SQL Server", "Microsoft Azure": "Azure", "Digital Ocean": "DigitalOcean"}
@@ -46,6 +47,7 @@ def brl_curto(v):
 def montar(experiencia, escolaridade, area, modelo_trabalho, marcadas):
     linha = {"experiencia": experiencia, "escolaridade": escolaridade,
              "area": area, "modelo_trabalho": modelo_trabalho}
+    linha.update(EXTRA)  # idade, anos programando, trabalha para fora, vínculo, porte, lidera pessoas
     linha.update({c: int(c in marcadas) for c in COLS["skills"]})
     return linha
 
@@ -56,8 +58,11 @@ def prever(linhas):
 
 
 def valor_esperado(probs):
-    """Média dos salários típicos de cada faixa, ponderada pela probabilidade."""
-    return np.asarray(probs) @ MEDIANAS
+    """Valor do meio (mediana) da distribuição de salário prevista.
+    Mistura as distribuições reais de cada faixa, pesadas pela probabilidade, e pega o ponto de 50%.
+    Assim, se uma faixa tem mais de 50% de chance, a estimativa cai dentro dela."""
+    vals = np.array([np.interp(0.5, cdf, GRADE) for cdf in np.atleast_2d(probs) @ CDF_FAIXA])
+    return vals[0] if np.ndim(probs) == 1 else vals
 
 
 def html(s):
@@ -213,6 +218,23 @@ with esq:
                          default=["Back-end"], help="Pode escolher mais de uma: o resultado compara as áreas.")
         modelo_trabalho = st.segmented_control("Modelo de trabalho", OPC["modelo_trabalho"], default="Híbrido")
 
+        # Um toggle em vez de st.expander: o expander fechava sozinho a cada clique lá dentro
+        idade, anos_programando, fora, vinculo, porte, lidera = 21, 2, False, "Empregado (CLT)", "Não sei", False
+        if st.toggle("Informar mais detalhes (opcional, deixa a estimativa mais precisa)", key="detalhes"):
+            c1, c2 = st.columns(2)
+            idade = c1.number_input("Idade", 16, 70, 21, key="idade")
+            anos_programando = c2.number_input("Anos programando", 0, 50, 2, key="anos_prog",
+                                               help="Conta desde quando começou a programar, inclusive estudando.")
+            fora = st.toggle("Trabalho (ou quero trabalhar) para empresa de fora, recebendo em dólar/euro", key="fora")
+            vinculo = st.segmented_control("Vínculo", OPC["vinculo"], default="Empregado (CLT)", key="vinculo")
+            porte = st.selectbox("Tamanho da empresa", ["Não sei"] + OPC["porte_empresa"], key="porte")
+            lidera = st.toggle("Lidero uma equipe", key="lidera")
+        EXTRA = {"idade": idade, "anos_programando": anos_programando,
+                 "trabalha_para_fora": "Sim" if fora else "Não",
+                 "vinculo": vinculo or "Empregado (CLT)",
+                 "porte_empresa": np.nan if porte == "Não sei" else porte,
+                 "lidera_pessoas": "Sim" if lidera else "Não"}
+
         html('<div class="divisor"></div>')
         html('<div class="secao"><div class="num">2</div><div class="tit">Suas habilidades</div>'
              '<div class="sub">toque para marcar</div></div>')
@@ -251,7 +273,7 @@ with dir_:
   <div class="kpi destaque"><div class="rot">Faixa mais provável</div>
     <div class="val">{FAIXAS[i_max]}</div><div class="det">{probs[i_max]:.0%} de chance · por mês</div></div>
   <div class="kpi"><div class="rot">Estimativa</div>
-    <div class="val">{brl(round(base, -2))}</div><div class="det">por mês, média das faixas</div></div>
+    <div class="val">{brl(round(base, -2))}</div><div class="det">por mês, valor típico previsto</div></div>
   <div class="kpi"><div class="rot">Acima de R$ 10 mil</div>
     <div class="val">{chance_10k:.0%}</div><div class="det">chance de ganhar isso ou mais</div></div>
 </div>
@@ -332,10 +354,11 @@ with st.expander("Como o modelo funciona"):
 - **Modelo:** {MET['modelo']}, escolhido por validação cruzada entre 6 algoritmos (Regressão Logística, KNN,
   SVM, Árvore de Decisão, Random Forest e MLP) e comparado a um baseline que sempre chuta a faixa mais comum.
 - **Desempenho:** acerta a faixa exata em {MET['acuracia']:.0%} dos casos de teste, contra {MET['acuracia_baseline']:.0%}
-  do baseline. Com 4 faixas, errar por uma é comum: use o resultado como tendência, não como valor exato.
+  do baseline. Errar por uma faixa ainda acontece: use o resultado como tendência, não como valor exato.
 - **Mais de uma área:** o resultado é a média das previsões de cada área escolhida.
-- **Limitações:** quem responde à pesquisa tende a ser dev experiente e muitos trabalham remoto para fora,
-  então os valores ficam **acima da média nacional**. Vale só para tecnologia. Correlação não é causa.
+- **Limitações:** quem responde à pesquisa tende a ser dev mais experiente e de empresas maiores, então os
+  valores ficam **acima da média nacional** (a mediana de dev CLT no CAGED é cerca de R\\$ 7,5 mil), principalmente
+  para iniciantes. Vale só para tecnologia. Correlação não é causa.
 """)
 
 st.caption("Trabalho final de Ciência de Dados · dados: Stack Overflow Developer Survey (ODbL)")

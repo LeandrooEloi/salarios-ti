@@ -1,7 +1,7 @@
 # 💰 Quanto valem suas skills?
 
 Modelo de classificação que estima a **faixa de salário mensal (R$)** de um perfil de tecnologia no Brasil,
-a partir das habilidades, da experiência e da escolaridade. Dados: *Stack Overflow Developer Survey* 2024 e 2025.
+a partir das habilidades, da experiência e do perfil profissional. Dados: *Stack Overflow Developer Survey* 2023, 2024 e 2025.
 
 ## Arquivos
 
