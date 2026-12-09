@@ -12,7 +12,6 @@ a partir das habilidades, da experiência e do perfil profissional. Dados: *Stac
 | `app.py` | App Streamlit que consome o modelo |
 | `requirements.txt` | Bibliotecas do app |
 | `gerar_qrcode.py` | Gera o QR code com o link do app |
-| `roteiro_slides.md` | Roteiro da apresentação seguindo o Canvas |
 
 ## 1. Rodar o notebook no Colab
 
