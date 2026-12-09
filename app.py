@@ -3,6 +3,7 @@ import joblib
 import numpy as np
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 
 st.set_page_config(page_title="Quanto valem suas skills?", page_icon="💰", layout="wide",
                    initial_sidebar_state="collapsed")
@@ -60,19 +61,35 @@ def valor_esperado(probs):
 
 
 def html(s):
-    st.markdown(s, unsafe_allow_html=True)
+    # translate="no": impede o tradutor do navegador de transformar "R$ 9,8 mil" em "R$ 9,8 milhões"
+    st.markdown(f'<div translate="no" class="notranslate">{s}</div>', unsafe_allow_html=True)
 
+
+# ============================================================
+# Idioma: o Streamlit marca a página como inglês (lang="en"). O tradutor automático do navegador
+# então "traduz" do inglês, onde "mil" significa milhão. Declaramos pt-BR e desligamos a tradução.
+# ============================================================
+components.html("""<script>
+const d = window.parent.document;
+d.documentElement.lang = "pt-BR";
+d.documentElement.setAttribute("translate", "no");
+d.documentElement.classList.add("notranslate");
+if (!d.querySelector('meta[name="google"]')) {
+  const m = d.createElement("meta"); m.name = "google"; m.content = "notranslate"; d.head.appendChild(m);
+}
+</script>""", height=0)
 
 # ============================================================
 # Estilo
 # ============================================================
-html("""
+st.markdown("""
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 .stApp, .stApp p, .stApp label, .stApp input, .stApp button, .stApp h1, .stApp h2, .stApp h3,
 .stMarkdown, .stMarkdown div {font-family: 'Inter', sans-serif;}
 #MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"] {display: none !important;}
 [data-testid="stHeader"] {background: transparent; height: 0;}
+.stElementContainer:has(iframe[height="0"]) {display: none;}
 .block-container {padding-top: 1.6rem; padding-bottom: 3rem; max-width: 1240px;}
 
 /* Cabeçalho */
@@ -159,7 +176,7 @@ html("""
   .st-key-card_perfil, .st-key-card_resultado {padding: 1.2rem 1.1rem;}
 }
 </style>
-""")
+""", unsafe_allow_html=True)
 
 # ============================================================
 # Cabeçalho
