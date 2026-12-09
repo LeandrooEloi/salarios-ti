@@ -1,15 +1,15 @@
-"""Quanto valem suas skills? App Streamlit que consome o modelo treinado no Colab."""
-import altair as alt
+"""Quanto valem suas skills? Dashboard Streamlit que consome o modelo treinado no Colab."""
 import joblib
 import numpy as np
 import pandas as pd
 import streamlit as st
 
-st.set_page_config(page_title="Quanto valem suas skills?", page_icon="💰", layout="centered")
+st.set_page_config(page_title="Quanto valem suas skills?", page_icon="💰", layout="wide",
+                   initial_sidebar_state="collapsed")
 
-AZUIS = ["#84b9f3", "#519ced", "#257de0", "#1757ac"]  # uma cor por faixa (claro → escuro)
-
-
+# ============================================================
+# Modelo
+# ============================================================
 @st.cache_resource
 def carregar():
     return joblib.load("modelo_salario.joblib")
@@ -24,8 +24,8 @@ SKILLS = pacote["skills_por_grupo"]
 OPC = pacote["opcoes"]
 MET = pacote["metricas"]
 
-
-# Nomes mais curtos para exibir (o modelo continua usando os nomes originais da pesquisa)
+AZUIS = ["#84b9f3", "#519ced", "#257de0", "#1757ac"]  # uma cor por faixa (claro → escuro)
+ICONES = {"Linguagens": "⌨️", "Bancos de dados": "🗄️", "Nuvem e plataformas": "☁️", "Frameworks web": "🧩"}
 NOMES = {"Bash/Shell (all shells)": "Bash/Shell", "Dynamodb": "DynamoDB", "Amazon Web Services (AWS)": "AWS",
          "Microsoft SQL Server": "SQL Server", "Microsoft Azure": "Azure", "Digital Ocean": "DigitalOcean"}
 
@@ -38,112 +38,277 @@ def brl(v):
     return f"R$ {v:,.0f}".replace(",", ".")
 
 
-def montar_linha(experiencia, escolaridade, area, modelo_trabalho, marcadas):
+def brl_curto(v):
+    return f"R$ {v / 1000:.1f} mil".replace(".", ",")
+
+
+def montar(experiencia, escolaridade, area, modelo_trabalho, marcadas):
     linha = {"experiencia": experiencia, "escolaridade": escolaridade,
              "area": area, "modelo_trabalho": modelo_trabalho}
     linha.update({c: int(c in marcadas) for c in COLS["skills"]})
-    return pd.DataFrame([linha])[COLS["num"] + COLS["cat"] + COLS["skills"]]
+    return linha
+
+
+def prever(linhas):
+    df = pd.DataFrame(linhas)[COLS["num"] + COLS["cat"] + COLS["skills"]]
+    return modelo.predict_proba(df)
 
 
 def valor_esperado(probs):
-    """Média dos salários medianos de cada faixa, ponderada pela probabilidade."""
-    return float((probs * MEDIANAS).sum())
+    """Média dos salários típicos de cada faixa, ponderada pela probabilidade."""
+    return np.asarray(probs) @ MEDIANAS
 
 
-# ---------------- Cabeçalho ----------------
-st.title("💰 Quanto valem suas skills?")
-st.write("Marque o que você sabe e descubra em qual **faixa de salário mensal** um perfil como o seu "
-         "estaria hoje no mercado de tecnologia brasileiro.")
+def html(s):
+    st.markdown(s, unsafe_allow_html=True)
 
-# ---------------- Formulário ----------------
-with st.form("perfil"):
-    st.subheader("1. Seu perfil")
-    experiencia = st.slider("Anos de experiência trabalhando na área", 0, 30, 1)
-    escolaridade = st.selectbox("Escolaridade", OPC["escolaridade"],
-                                index=OPC["escolaridade"].index("Graduação incompleta"))
-    area = st.selectbox("Área em que você atua ou quer atuar", OPC["area"],
-                        index=OPC["area"].index("Back-end"))
-    modelo_trabalho = st.radio("Modelo de trabalho", OPC["modelo_trabalho"], horizontal=True,
-                               index=OPC["modelo_trabalho"].index("Híbrido"))
 
-    st.subheader("2. O que você sabe")
-    st.caption("Toque para marcar. Vale o que você já usou em projetos, estágio ou trabalho.")
-    marcadas = []
-    for grupo, itens in SKILLS.items():
-        escolha = st.pills(grupo, itens, selection_mode="multi", format_func=nome, key=grupo)
-        marcadas += [f"{grupo}: {s}" for s in escolha]
+# ============================================================
+# Estilo
+# ============================================================
+html("""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+.stApp, .stApp p, .stApp label, .stApp input, .stApp button, .stApp h1, .stApp h2, .stApp h3,
+.stMarkdown, .stMarkdown div {font-family: 'Inter', sans-serif;}
+#MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"] {display: none !important;}
+[data-testid="stHeader"] {background: transparent; height: 0;}
+.block-container {padding-top: 1.6rem; padding-bottom: 3rem; max-width: 1240px;}
 
-    enviado = st.form_submit_button("Calcular minha faixa salarial", type="primary", use_container_width=True)
+/* Cabeçalho */
+.hero {background: linear-gradient(120deg, #0e3d7e 0%, #1757ac 40%, #257de0 100%); border-radius: 24px;
+       padding: 2.2rem 2.4rem; color: #fff; position: relative; overflow: hidden; margin-bottom: 1.6rem;}
+.hero::after {content: ""; position: absolute; right: -80px; top: -80px; width: 320px; height: 320px;
+              border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.18), rgba(255,255,255,0) 70%);}
+.hero .tag {display: inline-block; font-size: .72rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+            background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.25); padding: .3rem .7rem; border-radius: 99px;}
+.hero h1 {color: #fff; font-size: 2.3rem; font-weight: 800; letter-spacing: -.02em; margin: .8rem 0 .4rem; padding: 0;}
+.hero p {color: rgba(255,255,255,.86); font-size: 1.02rem; max-width: 640px; margin: 0;}
+.hero .stats {display: flex; gap: .7rem; flex-wrap: wrap; margin-top: 1.4rem;}
+.hero .stat {background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.2); border-radius: 14px; padding: .6rem 1rem;}
+.hero .stat b {display: block; font-size: 1.15rem; font-weight: 700; color: #fff;}
+.hero .stat span {font-size: .75rem; color: rgba(255,255,255,.78);}
 
-# ---------------- Resultado ----------------
-if enviado:
-    perfil = montar_linha(experiencia, escolaridade, area, modelo_trabalho, marcadas)
-    probs = modelo.predict_proba(perfil)[0]
-    i_max = int(np.argmax(probs))
-    base = valor_esperado(probs)
+/* Cartões */
+.st-key-card_perfil, .st-key-card_resultado {background: #fff; border: 1px solid #e6ebf2; border-radius: 22px;
+    padding: 1.6rem 1.7rem 1.4rem; box-shadow: 0 1px 2px rgba(16,24,40,.04), 0 12px 32px rgba(16,24,40,.06);}
+.secao {display: flex; align-items: center; gap: .6rem; margin: .2rem 0 .9rem;}
+.secao .num {width: 26px; height: 26px; border-radius: 8px; background: #eef5fe; color: #257de0; font-weight: 700;
+             font-size: .8rem; display: flex; align-items: center; justify-content: center;}
+.secao .tit {font-weight: 700; font-size: 1.02rem; color: #191919;}
+.secao .sub {margin-left: auto; font-size: .78rem; color: #666;}
+.divisor {height: 1px; background: #eef1f5; margin: 1.2rem 0 1.1rem;}
 
-    st.divider()
-    st.subheader("Resultado")
-    c1, c2 = st.columns(2)
-    c1.metric("Faixa mais provável", FAIXAS[i_max], f"{probs[i_max]:.0%} de chance", delta_color="off")
-    c2.metric("Estimativa em reais", f"{brl(round(base, -2))}/mês")
-    st.caption("A estimativa em reais considera a chance de **todas** as faixas, por isso pode ficar "
-               "acima ou abaixo da faixa mais provável.")
+/* KPIs */
+.kpis {display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: .7rem; margin-bottom: 1.3rem;}
+.kpi {border: 1px solid #e6ebf2; border-radius: 16px; padding: 1rem 1.1rem; background: #fff;}
+.kpi .rot {font-size: .68rem; color: #666; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; white-space: nowrap;}
+.kpi .val {font-size: 1.45rem; font-weight: 800; color: #191919; letter-spacing: -.02em; margin-top: .3rem; line-height: 1.15;}
+.kpi .det {font-size: .8rem; color: #666; margin-top: .25rem;}
+.kpi.destaque {background: linear-gradient(135deg, #1757ac, #257de0); border: none;}
+.kpi.destaque .rot, .kpi.destaque .det {color: rgba(255,255,255,.82);}
+.kpi.destaque .val {color: #fff;}
 
-    dados = pd.DataFrame({"Faixa": FAIXAS, "Probabilidade": probs})
-    grafico = (
-        alt.Chart(dados)
-        .mark_bar(cornerRadiusEnd=4, height=26)
-        .encode(
-            y=alt.Y("Faixa:N", sort=FAIXAS, title=None),
-            x=alt.X("Probabilidade:Q", axis=alt.Axis(format="%", grid=False), title="chance de estar nesta faixa",
-                    scale=alt.Scale(domain=[0, 1])),
-            color=alt.Color("Faixa:N", sort=FAIXAS, scale=alt.Scale(domain=FAIXAS, range=AZUIS), legend=None),
-            tooltip=[alt.Tooltip("Faixa:N"), alt.Tooltip("Probabilidade:Q", format=".0%")],
-        )
-    )
-    rotulos = grafico.mark_text(align="left", dx=4).encode(
-        text=alt.Text("Probabilidade:Q", format=".0%"), color=alt.value("#666666"))
-    st.altair_chart((grafico + rotulos).properties(height=170), use_container_width=True)
+/* Barras */
+.barra {display: grid; grid-template-columns: 150px 1fr 48px; align-items: center; gap: .8rem; margin: .5rem 0;}
+.barra .nome {font-size: .88rem; color: #191919; font-weight: 500;}
+.barra .nome small {display: block; color: #666; font-weight: 400; font-size: .74rem;}
+.barra .trilho {background: #f1f4f8; border-radius: 99px; height: 12px; overflow: hidden;}
+.barra .preench {height: 100%; border-radius: 99px;}
+.barra .pct {font-size: .85rem; font-weight: 600; color: #191919; text-align: right;}
+.barra.top .nome {font-weight: 700;}
+.barra.cmp {grid-template-columns: 150px 1fr 82px;}
 
-    # O que estudar a seguir: testa cada skill não marcada e mede o ganho no valor de referência
-    candidatas = [c for c in COLS["skills"] if c not in marcadas]
-    if candidatas:
-        testes = pd.concat([montar_linha(experiencia, escolaridade, area, modelo_trabalho, marcadas + [c])
-                            for c in candidatas], ignore_index=True)
-        ganhos = np.array([valor_esperado(p) for p in modelo.predict_proba(testes)]) - base
-        top = sorted(zip(candidatas, ganhos), key=lambda t: -t[1])[:5]
-        top = [(c, g) for c, g in top if g >= 50]
-        if top:
-            st.subheader("📚 O que estudar a seguir")
-            st.caption("Habilidades que mais aumentariam sua estimativa, segundo o modelo:")
-            for c, g in top:
-                grupo, skill = c.split(": ", 1)
-                st.markdown(f"**{nome(skill)}** · {grupo.lower()} → **+{brl(round(g, -1))}/mês**")
+/* Próximos passos */
+.passos {display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: .7rem;}
+.passo {border: 1px solid #e6ebf2; border-radius: 14px; padding: .85rem .95rem; background: #fbfcfe;}
+.passo .s {font-weight: 700; color: #191919; font-size: .95rem;}
+.passo .g {font-size: .74rem; color: #666; margin-top: .1rem;}
+.passo .ganho {display: inline-block; margin-top: .55rem; font-size: .8rem; font-weight: 700; color: #1757ac;
+               background: #eef5fe; padding: .2rem .55rem; border-radius: 99px;}
+.nota {font-size: .78rem; color: #666; background: #f7f9fc; border-radius: 12px; padding: .75rem .9rem; margin-top: 1.2rem;}
 
-    st.info("Isto é uma **estimativa educativa**, não uma promessa de salário. "
-            "Veja abaixo como o modelo foi feito e quais são as limitações.", icon="ℹ️")
+/* Resumo fixo no celular */
+.resumo-fixo {display: none; position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 1000;
+              background: linear-gradient(120deg, #1757ac, #257de0); color: #fff; border-radius: 18px;
+              padding: .75rem 1rem; box-shadow: 0 10px 30px rgba(23,87,172,.35); align-items: center; gap: .8rem;}
+.resumo-fixo .r1 {font-size: .68rem; text-transform: uppercase; letter-spacing: .06em; opacity: .8;}
+.resumo-fixo .r2 {font-size: 1.02rem; font-weight: 800;}
+.resumo-fixo .dir {margin-left: auto; text-align: right;}
+.resumo-fixo a {color: #fff; font-size: .72rem; opacity: .85; text-decoration: underline;}
 
-# ---------------- Sobre o modelo ----------------
-with st.expander("Como funciona o modelo?"):
-    n_txt = f"{MET['n_profissionais']:,}".replace(",", ".")
+/* Sobre o modelo */
+.sobre {display: grid; grid-template-columns: repeat(4, 1fr); gap: .8rem; margin: .4rem 0 1rem;}
+.sobre .kpi .val {font-size: 1.25rem;}
+
+/* Widgets */
+.stSlider [data-baseweb="slider"] {padding-top: .3rem;}
+[data-testid="stWidgetLabel"] p {font-weight: 600; font-size: .86rem; color: #333;}
+
+@media (max-width: 900px) {
+  .hero {padding: 1.6rem 1.4rem;} .hero h1 {font-size: 1.7rem;}
+  .hero .stats {display: grid; grid-template-columns: 1fr 1fr; gap: .5rem;}
+  .hero .stat {padding: .5rem .75rem;} .hero .stat b {font-size: 1rem;}
+  .passos {grid-template-columns: 1fr 1fr; gap: .55rem;}
+  .passo {padding: .7rem .75rem;} .passo .s {font-size: .88rem;}
+  .barra .nome {font-size: .82rem;}
+  .resumo-fixo {display: flex !important;}
+  .block-container {padding-bottom: 6rem;}
+  .kpis {grid-template-columns: 1fr;} .sobre {grid-template-columns: repeat(2, 1fr);}
+  .barra {grid-template-columns: 128px 1fr 40px; gap: .6rem;} .barra.cmp {grid-template-columns: 110px 1fr 76px;}
+  .st-key-card_perfil, .st-key-card_resultado {padding: 1.2rem 1.1rem;}
+}
+</style>
+""")
+
+# ============================================================
+# Cabeçalho
+# ============================================================
+n_txt = f"{MET['n_profissionais']:,}".replace(",", ".")
+html(f"""
+<div class="hero">
+  <span class="tag">Ciência de Dados · Modelo preditivo</span>
+  <h1>Quanto valem suas skills?</h1>
+  <p>Monte seu perfil e veja em qual faixa de salário mensal ele estaria hoje no mercado de tecnologia brasileiro
+  e o que estudar para subir de faixa.</p>
+  <div class="stats">
+    <div class="stat"><b>{n_txt}</b><span>profissionais no Brasil</span></div>
+    <div class="stat"><b>{len(COLS['skills'])}</b><span>habilidades analisadas</span></div>
+    <div class="stat"><b>{MET['acuracia_tolerancia']:.0%}</b><span>de acerto (±1 faixa)</span></div>
+    <div class="stat"><b>{MET['modelo']}</b><span>melhor de 7 modelos</span></div>
+  </div>
+</div>
+""")
+
+esq, dir_ = st.columns([5, 7], gap="large")
+
+# ============================================================
+# Perfil
+# ============================================================
+with esq:
+    with st.container(key="card_perfil"):
+        html('<div class="secao"><div class="num">1</div><div class="tit">Seu perfil</div></div>')
+        experiencia = st.slider("Anos de experiência na área", 0, 30, 1,
+                                help="Conta estágio, freelas e trabalho. Ainda não trabalhou? Deixe 0.")
+        escolaridade = st.selectbox("Escolaridade", OPC["escolaridade"],
+                                    index=OPC["escolaridade"].index("Graduação incompleta"))
+        areas = st.pills("Áreas em que você atua ou quer atuar", OPC["area"], selection_mode="multi",
+                         default=["Back-end"], help="Pode escolher mais de uma: o resultado compara as áreas.")
+        modelo_trabalho = st.segmented_control("Modelo de trabalho", OPC["modelo_trabalho"], default="Híbrido")
+
+        html('<div class="divisor"></div>')
+        html('<div class="secao"><div class="num">2</div><div class="tit">Suas habilidades</div>'
+             '<div class="sub">toque para marcar</div></div>')
+        marcadas = []
+        for grupo, itens in SKILLS.items():
+            escolha = st.pills(f"{ICONES.get(grupo, '')} {grupo}", itens, selection_mode="multi",
+                               format_func=nome, key=grupo)
+            marcadas += [f"{grupo}: {s}" for s in escolha]
+
+# ============================================================
+# Resultado
+# ============================================================
+areas = areas or ["Back-end"]
+modelo_trabalho = modelo_trabalho or "Híbrido"
+
+probs_area = prever([montar(experiencia, escolaridade, a, modelo_trabalho, marcadas) for a in areas])
+probs = probs_area.mean(axis=0)
+base = float(valor_esperado(probs))
+i_max = int(np.argmax(probs))
+chance_10k = probs[2:].sum()
+
+with dir_:
+    with st.container(key="card_resultado"):
+        html('<div id="resultado"></div><div class="secao"><div class="num">3</div><div class="tit">Seu resultado</div>'
+             f'<div class="sub">{len(marcadas)} habilidade(s) · {len(areas)} área(s)</div></div>')
+
+        html(f"""
+<div class="kpis">
+  <div class="kpi destaque"><div class="rot">Faixa mais provável</div>
+    <div class="val">{FAIXAS[i_max]}</div><div class="det">{probs[i_max]:.0%} de chance · por mês</div></div>
+  <div class="kpi"><div class="rot">Estimativa</div>
+    <div class="val">{brl(round(base, -2))}</div><div class="det">por mês, média das faixas</div></div>
+  <div class="kpi"><div class="rot">Acima de R$ 10 mil</div>
+    <div class="val">{chance_10k:.0%}</div><div class="det">chance de ganhar isso ou mais</div></div>
+</div>
+""")
+
+        barras = "".join(
+            f'<div class="barra{" top" if i == i_max else ""}" title="{f}: {p:.0%}">'
+            f'<div class="nome">{f}</div><div class="trilho"><div class="preench" '
+            f'style="width:{max(p * 100, 1.5):.1f}%;background:{AZUIS[i]}"></div></div>'
+            f'<div class="pct">{p:.0%}</div></div>'
+            for i, (f, p) in enumerate(zip(FAIXAS, probs)))
+        html(f'<div class="secao" style="margin-top:.2rem"><div class="tit" style="font-size:.92rem">'
+             f'Chance de cada faixa salarial</div></div>{barras}')
+
+        # Comparativo entre áreas
+        if len(areas) > 1:
+            valores = valor_esperado(probs_area)
+            ordem = np.argsort(-valores)
+            maximo = valores.max()
+            linhas = "".join(
+                f'<div class="barra cmp{" top" if k == 0 else ""}" title="{areas[j]}: {brl(round(valores[j], -2))}">'
+                f'<div class="nome">{areas[j]}<small>{FAIXAS[int(np.argmax(probs_area[j]))]}</small></div>'
+                f'<div class="trilho"><div class="preench" style="width:{valores[j] / maximo * 100:.1f}%;'
+                f'background:{"#257de0" if k == 0 else "#b6d5f8"}"></div></div>'
+                f'<div class="pct">{brl_curto(valores[j])}</div></div>'
+                for k, j in enumerate(ordem))
+            html('<div class="divisor"></div><div class="secao"><div class="tit" style="font-size:.92rem">'
+                 'Comparativo entre as áreas escolhidas</div><div class="sub">estimativa mensal</div></div>'
+                 f'{linhas}')
+
+        # Próximos passos: testa cada skill não marcada e mede o ganho na estimativa
+        candidatas = [c for c in COLS["skills"] if c not in marcadas]
+        if candidatas:
+            linhas = [montar(experiencia, escolaridade, a, modelo_trabalho, marcadas + [c])
+                      for c in candidatas for a in areas]
+            p = prever(linhas).reshape(len(candidatas), len(areas), -1).mean(axis=1)
+            ganhos = valor_esperado(p) - base
+            top = [(c, g) for c, g in sorted(zip(candidatas, ganhos), key=lambda t: -t[1])[:6] if g >= 50]
+            if top:
+                cards = "".join(
+                    f'<div class="passo"><div class="s">{nome(c.split(": ", 1)[1])}</div>'
+                    f'<div class="g">{ICONES.get(c.split(": ", 1)[0], "")} {c.split(": ", 1)[0]}</div>'
+                    f'<div class="ganho">+{brl(round(g, -1))}/mês</div></div>' for c, g in top)
+                html('<div class="divisor"></div><div class="secao"><div class="tit" style="font-size:.92rem">'
+                     '📚 O que estudar a seguir</div><div class="sub">maior impacto na sua estimativa</div></div>'
+                     f'<div class="passos">{cards}</div>')
+
+        html('<div class="nota">ℹ️ Estimativa <b>educativa</b>, não uma promessa de salário. Os dados vêm de '
+             'quem respondeu à pesquisa do Stack Overflow, que tende a ganhar acima da média nacional.</div>')
+
+html(f'<div class="resumo-fixo"><div><div class="r1">Faixa mais provável</div>'
+     f'<div class="r2">{FAIXAS[i_max]}</div></div><div class="dir"><div class="r1">Estimativa</div>'
+     f'<div class="r2">{brl(round(base, -2))}</div><a href="#resultado">ver detalhes ↓</a></div></div>')
+
+# ============================================================
+# Sobre o modelo
+# ============================================================
+st.write("")
+with st.expander("Como o modelo funciona"):
     cotacao_txt = f"{MET['cotacao']:.2f}".replace(".", ",")
     anos_txt = " e ".join(map(str, MET["anos_pesquisa"]))
+    html(f"""
+<div class="sobre">
+  <div class="kpi"><div class="rot">Acerto da faixa exata</div><div class="val">{MET['acuracia']:.0%}</div>
+    <div class="det">chute: {MET['acuracia_baseline']:.0%}</div></div>
+  <div class="kpi"><div class="rot">Acerto ±1 faixa</div><div class="val">{MET['acuracia_tolerancia']:.0%}</div>
+    <div class="det">erra no máximo por uma</div></div>
+  <div class="kpi"><div class="rot">F1-macro</div><div class="val">{MET['f1_macro']:.2f}</div>
+    <div class="det">no conjunto de teste</div></div>
+  <div class="kpi"><div class="rot">Base de dados</div><div class="val">{n_txt}</div>
+    <div class="det">profissionais · {anos_txt}</div></div>
+</div>
+""")
     st.markdown(f"""
-**Dados:** {n_txt} profissionais de tecnologia do **Brasil** que responderam à
-*Stack Overflow Developer Survey* ({anos_txt}). Salários convertidos
-para R$ mensal (cotação de R$ {cotacao_txt}).
-
-**Modelo:** {MET['modelo']}, escolhido entre 7 algoritmos (Regressão Logística, KNN, SVM, Árvore de Decisão,
-Random Forest, MLP e um baseline).
-
-**Desempenho no teste:**
-- Acerta a faixa exata em **{MET['acuracia']:.0%}** dos casos (chutar a faixa mais comum acerta {MET['acuracia_baseline']:.0%})
-- Acerta a faixa ou erra por só uma em **{MET['acuracia_tolerancia']:.0%}** dos casos
-
-**Limitações:** quem responde à pesquisa tende a ser dev mais experiente e muitos trabalham remoto para fora,
-então os valores tendem a ser **mais altos que a média nacional**. Vale só para a área de tecnologia.
-E correlação não é causa: uma skill costuma vir junto com experiência e cargo.
+- **Dados:** profissionais de tecnologia do **Brasil** na *Stack Overflow Developer Survey* ({anos_txt}).
+  Salário convertido para R\\$ mensal (cotação de R\\$ {cotacao_txt}).
+- **Modelo:** {MET['modelo']}, escolhido entre 7 algoritmos (Regressão Logística, KNN, SVM, Árvore de Decisão,
+  Random Forest, MLP e um baseline) por validação cruzada.
+- **Mais de uma área:** o resultado é a média das previsões de cada área escolhida.
+- **Limitações:** quem responde à pesquisa tende a ser dev experiente e muitos trabalham remoto para fora,
+  então os valores ficam **acima da média nacional**. Vale só para tecnologia. Correlação não é causa.
 """)
 
 st.caption("Trabalho final de Ciência de Dados · dados: Stack Overflow Developer Survey (ODbL)")
